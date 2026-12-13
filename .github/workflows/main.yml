@@ -1,0 +1,50 @@
+name: Build Bend Piano Roll VST3
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            name: Windows
+          - os: macos-latest
+            name: macOS
+
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configure CMake
+        run: cmake -B build -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build VST3 and Standalone
+        run: cmake --build build --config Release --target BendPianoRoll_VST3 BendPianoRoll_Standalone --parallel
+
+      - name: Collect Build Outputs (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist
+          Get-ChildItem -Path build -Recurse -Filter "*.vst3" -Directory | ForEach-Object { Copy-Item -Recurse -Force $_.FullName dist/ }
+          Get-ChildItem -Path build -Recurse -Filter "Bend Piano Roll.exe" -File | ForEach-Object { Copy-Item -Force $_.FullName dist/ }
+
+      - name: Collect Build Outputs (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          mkdir -p dist
+          find build -type d -name "*.vst3" -maxdepth 6 -exec cp -R {} dist/ \;
+          find build -type d -name "Bend Piano Roll.app" -maxdepth 6 -exec cp -R {} dist/ \;
+
+      - name: Upload Compiled Plugin (${{ matrix.name }})
+        uses: actions/upload-artifact@v4
+        with:
+          name: BendPianoRoll-${{ matrix.name }}-VST3
+          path: dist/
